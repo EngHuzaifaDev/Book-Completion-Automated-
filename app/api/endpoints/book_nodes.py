@@ -85,8 +85,7 @@ async def get_outline(
         created_at=node["created_at"],
         status=node["status"]
     )
-
-@router.put("/outline/regenerate")
+@router.put("/outline/regenerate", response_model=OutlineResponse)   # 👈 add response_model
 async def regenerate_outline(
     req: RetryOutlineRequest,
     current_user = Depends(get_current_user)
@@ -109,6 +108,20 @@ async def regenerate_outline(
         "version": node.get("version", 1) + 1,
         "status": "outline_regenerated"
     })
+    
+    # 🔁 Fetch the updated node to return a full OutlineResponse
+    updated_node = await get_node(req.node_id, current_user["id"])
+    
+    return OutlineResponse(
+        node_id=updated_node["node_id"],
+        title=updated_node["title"],
+        notes_before=updated_node["notes_before"],
+        generated_outline=updated_node["generated_outline"],
+        outline_short=updated_node["outline_short"],
+        chapters_list=updated_node.get("chapters_list", []),
+        created_at=updated_node["created_at"],
+        status=updated_node["status"]
+    )
     
     return {
         "node_id": req.node_id,
@@ -182,7 +195,7 @@ async def create_chapter(
         status=doc["status"]
     )
 
-@router.put("/chapter/regenerate")
+@router.put("/chapter/regenerate", response_model=ChapterResponse)   # 👈 add response_model
 async def regenerate_chapter(
     req: RetryChapterRequest,
     current_user = Depends(get_current_user)
@@ -200,7 +213,7 @@ async def regenerate_chapter(
     # 3. Fetch all previous chapters (to keep context)
     previous_chapters = await get_chapters_up_to_index(
         chapter_node["outline_node_id"],
-        chapter_node["chapter_index"],   # chapters with index < current
+        chapter_node["chapter_index"],
         current_user["id"]
     )
     previous_summaries = [c.get("chapter_short", "") for c in previous_chapters]
@@ -226,12 +239,21 @@ async def regenerate_chapter(
         "status": "chapter_regenerated"
     })
     
-    return {
-        "node_id": req.node_id,
-        "new_chapter": new_chapter,
-        "chapter_short": new_short,
-        "message": "Chapter regenerated successfully"
-    }
+    # 6. Fetch the updated node
+    updated_node = await get_node(req.node_id, current_user["id"])
+    
+    # 7. Return ChapterResponse (same shape as create_chapter)
+    return ChapterResponse(
+        node_id=updated_node["node_id"],
+        outline_node_id=updated_node["outline_node_id"],
+        chapter_index=updated_node["chapter_index"],
+        chapter_title=updated_node["chapter_title"],
+        chapter_notes=updated_node.get("chapter_notes", ""),
+        generated_chapter=updated_node["generated_chapter"],
+        chapter_short=updated_node["chapter_short"],
+        created_at=updated_node["created_at"],
+        status=updated_node["status"]
+    )
 
 # ========== LIST NODES ==========
 
@@ -253,7 +275,7 @@ async def list_my_nodes(current_user = Depends(get_current_user)):
     
 
 
-@router.post("/compile")
+@router.get("/compile")
 async def compile_book(
     outline_node_id: str,
     background_tasks: BackgroundTasks,
