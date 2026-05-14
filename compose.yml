@@ -1,0 +1,64 @@
+networks:
+  trial-task-network:
+    driver: bridge
+
+volumes:
+  mongodb_data:
+  mongodb_config:
+
+services:
+  # ========== MongoDB ==========
+  mongodb:
+    image: mongo:latest
+    container_name: trial-task-mongodb
+    restart: always
+    ports:
+      - "27017:27017"
+    networks:
+      - trial-task-network
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: root
+    volumes:
+      - mongodb_data:/data/db
+      - mongodb_config:/data/configdb
+
+  # ========== FastAPI Backend ==========
+  python-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: trial-task-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - .:/app                     # ✅ correct syntax (no spaces around colon)
+    working_dir: /app
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+    networks:
+      - trial-task-network
+    depends_on:
+      - mongodb
+    environment:
+      MONGO_URI: mongodb://root:root@mongodb:27017
+
+  # ========== Terminal Client ==========
+  client:
+    build:
+      context: .
+      dockerfile: Dockerfile.client
+    container_name: trial-task-client
+    stdin_open: true
+    tty: true
+    networks:
+      - trial-task-network
+    depends_on:
+      - python-backend
+    environment:
+      BASE_URL: http://python-backend:8000/api
+    volumes:
+      - ../books:/app/books        # saves books one level up from python-backend

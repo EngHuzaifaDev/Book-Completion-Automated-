@@ -1,0 +1,10 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+
+RUN pip install --no-cache-dir requests colorama
+
+# Copy the script from the app/ subdirectory
+COPY app/book_workflow.py .
+
+ENTRYPOINT ["python", "/app/book_workflow.py"]
